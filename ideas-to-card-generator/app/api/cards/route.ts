@@ -34,12 +34,40 @@ export async function POST(req: Request) {
   try {
     const body = await req.json()
     
+    // Explicitly pick allowed fields to prevent mass assignment
+    const { 
+      name, 
+      tagline, 
+      problem, 
+      solution, 
+      target_audience, 
+      category, 
+      tam_joke, 
+      competitor_count, 
+      founder_vibe_score, 
+      launch_status, 
+      one_liner,
+      original_idea 
+    } = body
+
     const { data, error } = await supabase
       .from("startup_cards")
       .insert([
         {
-          ...body,
+          name,
+          tagline,
+          problem,
+          solution,
+          target_audience,
+          category,
+          tam_joke,
+          competitor_count,
+          founder_vibe_score,
+          launch_status,
+          one_liner,
+          original_idea,
           is_public: true,
+          upvotes: 0, // Ensure upvotes start at 0
         }
       ])
       .select()
