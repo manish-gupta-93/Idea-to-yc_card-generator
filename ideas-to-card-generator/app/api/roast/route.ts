@@ -1,26 +1,8 @@
 import { generateObject } from "ai"
 import { openai } from "@ai-sdk/openai"
 import { z } from "zod"
-import { Ratelimit } from "@upstash/ratelimit"
-import { Redis } from "@upstash/redis"
 import { NextResponse } from "next/server"
-
-const redisUrl = process.env.KV_REST_API_URL || ""
-const redisToken = process.env.KV_REST_API_TOKEN || ""
-const redis = redisUrl.startsWith("http") && redisToken
-  ? new Redis({
-      url: redisUrl,
-      token: redisToken,
-    })
-  : null
-
-const ratelimit = redis
-  ? new Ratelimit({
-      redis: redis,
-      limiter: Ratelimit.slidingWindow(5, "1 m"), // 5 requests per minute
-      analytics: true,
-    })
-  : null
+import { checkRateLimit } from "@/lib/rate-limit"
 
 const roastSchema = z.object({
   reaction: z.string().describe("A humorous, sarcastic, or brutally honest reaction to the startup idea."),
@@ -28,15 +10,9 @@ const roastSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    if (ratelimit) {
-      const ip = req.headers.get("x-forwarded-for") ?? "127.0.0.1"
-      const { success } = await ratelimit.limit(ip)
-      if (!success) {
-        return NextResponse.json(
-          { error: "Too many requests. Please try again later." },
-          { status: 429 }
-        )
-      }
+    const rateLimitResult = await checkRateLimit(req, 5, "1 m")
+    if (!rateLimitResult.success && rateLimitResult.error) {
+      return rateLimitResult.error
     }
 
     const body = await req.json()
