@@ -1,26 +1,28 @@
 import { NextResponse } from "next/server"
 import { supabase } from "@/lib/supabase/client"
+import { checkRateLimit } from "@/lib/rate-limit"
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { id } = await params
-    
-    // Note: In a production app, we would use an RPC call to increment to avoid race conditions.
-    const { data: card, error: fetchError } = await supabase
-      .from("startup_cards")
-      .select("upvotes")
-      .eq("id", id)
-      .single()
-
-    if (fetchError || !card) {
-      return NextResponse.json({ error: "Card not found" }, { status: 404 })
+    const rateLimitResult = await checkRateLimit(req, 10, "1 m")
+    if (!rateLimitResult.success && rateLimitResult.error) {
+      return rateLimitResult.error
     }
 
+    const { id } = await params
+    
+    // Safely increment via RPC to avoid race conditions.
+    const { error: rpcError } = await supabase.rpc('increment_upvote', { card_id: id })
+
+    if (rpcError) {
+      return NextResponse.json({ error: "Failed to upvote or card not found" }, { status: 400 })
+    }
+
+    // Fetch the updated card to return the new upvote count
     const { data, error } = await supabase
       .from("startup_cards")
-      .update({ upvotes: card.upvotes + 1 })
+      .select("*")
       .eq("id", id)
-      .select()
       .single()
 
     if (error) throw error
